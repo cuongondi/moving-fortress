@@ -82,6 +82,8 @@
   #cineBars { position:absolute; inset:0; pointer-events:none; }
   #btnAuto.on { background:linear-gradient(#ffe08a,#f0a23a); color:#3a1d05; box-shadow:0 0 14px #ffd25e; }
   #optRow { display:flex; gap:6px; justify-content:center; margin:10px 0 4px; flex-wrap:wrap; }
+  .gapBtn.up { background:linear-gradient(#ffe08a,#f0a23a); color:#3a1d05; font-size:22px; }
+  .boon.car.up { border-color:#ffd25e; box-shadow:0 0 0 2px rgba(255,210,94,.35) inset; }
   .opt { pointer-events:auto; font:800 12px inherit; padding:7px 10px; border-radius:10px; border:2px solid #c99a4e; background:#2a1d13; color:#e9d3a8; cursor:pointer; }
   .opt.on { background:linear-gradient(#ffe08a,#f0a23a); color:#3a1d05; }
   .opt::after { content:' · TẮT'; font-weight:600; opacity:.8; } .opt.on::after { content:' · BẬT'; }
@@ -279,6 +281,12 @@ const FEEL = {
   dragShake: 0.2,           // đang cầm hero: rung camera còn x
   dragLiftPx: 60,           // hero được cầm nổi lên trên ngón tay x px
   snapSlots: 1.3,           // vùng bắt ô = x lần kích thước ô
+  // --- Nâng cấp toa (chọn lại toa đã có ở ga) ---
+  carMaxLvl: 3,             // toa đặc biệt tối đa cấp 3; toa hero tối đa 5 hàng (15 ô)
+  heroRowsMax: 5,
+  carLvlMul: 0.5,           // mỗi cấp +x chỉ số chính (vàng, hồi máu, gai)
+  medicArmorCd: 3,          // toa y tế cấp 3: hồi 1 giáp cho hero cận chiến mỗi x giây
+  holdZoom: 0.88,           // cầm hero lúc đánh tàu địch: zoom về khung tàu mình, nhân thêm x (<1 = gần hơn)
   autoMergeCd: 3,           // AUTO gộp: cứ x giây gộp 1 cặp (khi bật)
   autoMergeHands: 3,        // AUTO gộp: bỏ qua hero vừa được kéo trong x giây
   vaultGold: 2,             // toa kho vàng: vàng mỗi giây (x2 nếu là toa cuối)
@@ -1101,32 +1109,32 @@ function gear(r, teeth, mat) {
 }
 const CAR_WHEEL_R = 0.42, LOCO_WHEEL_R = 0.55;
 const cars = [];
-function makeCar(z, idx) {
-  const grp = new THREE.Group(); world.add(grp);
-  const inner = new THREE.Group(); grp.add(inner);
-  const W2 = CAR.width / 2, L2 = CAR.length / 2, top = CAR.bedTop;
+function buildHeroBody(L) {
+  const inner = new THREE.Group();
+  const W2 = CAR.width / 2, L2 = L / 2, top = CAR.bedTop;
   // giá chuyển hướng (bogie) + bánh có nan
   const wheels = [];
-  for (const bz of [-1.5, 1.5]) {
+  for (const bz of [-(L2 - 0.8), L2 - 0.8]) {
     box(2.5, 0.22, 1.5, TRAIN_M.steel, 0, CAR_WHEEL_R + 0.08, bz, inner);
     for (const sx of [-1, 1]) { const spr = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 8), TRAIN_M.brass); spr.position.set(sx * 0.85, CAR_WHEEL_R + 0.32, bz); inner.add(spr); }
     for (const wz of [-0.45, 0.45]) for (const sx of [-1.02, 1.02]) { const w = spokedWheel(CAR_WHEEL_R, 0.16, 6); w.position.set(sx, CAR_WHEEL_R, bz + wz); inner.add(w); wheels.push(w); }
   }
   // dầm khung dày + váy hai bên
-  box(2.7, 0.26, CAR.length - 0.2, TRAIN_M.dark, 0, top - 0.5, 0, inner);
-  for (const sx of [-1, 1]) box(0.16, 0.34, CAR.length - 0.1, TRAIN_M.trim, sx * (W2 - 0.12), top - 0.47, 0, inner);
+  box(2.7, 0.26, L - 0.2, TRAIN_M.dark, 0, top - 0.5, 0, inner);
+  for (const sx of [-1, 1]) box(0.16, 0.34, L - 0.1, TRAIN_M.trim, sx * (W2 - 0.12), top - 0.47, 0, inner);
   // sàn gỗ dày
-  const bedGeo = new THREE.BoxGeometry(CAR.width, 0.3, CAR.length); { const uv = bedGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 3); }
-  box(CAR.width, 0.3, CAR.length, TRAIN_M.plank, 0, top - 0.15, 0, inner).geometry = bedGeo;
+  const bedGeo = new THREE.BoxGeometry(CAR.width, 0.3, L); { const uv = bedGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 3 * L / CAR.length); }
+  box(CAR.width, 0.3, L, TRAIN_M.plank, 0, top - 0.15, 0, inner).geometry = bedGeo;
   // viền sàn đỏ + nẹp đồng ở góc
-  for (const sx of [-1, 1]) box(0.14, 0.18, CAR.length + 0.04, TRAIN_M.trim, sx * (W2 + 0.02), top - 0.22, 0, inner);
+  for (const sx of [-1, 1]) box(0.14, 0.18, L + 0.04, TRAIN_M.trim, sx * (W2 + 0.02), top - 0.22, 0, inner);
   for (const sz of [-1, 1]) box(CAR.width + 0.04, 0.18, 0.14, TRAIN_M.trim, 0, top - 0.22, sz * (L2 + 0.02), inner);
   // thành toa thấp, dày, có mũ đồng
-  for (const sx of [-1, 1]) { box(0.18, 0.3, CAR.length, TRAIN_M.body, sx * (W2 - 0.09), top + 0.15, 0, inner); box(0.24, 0.06, CAR.length + 0.06, TRAIN_M.brass, sx * (W2 - 0.09), top + 0.32, 0, inner); }
+  for (const sx of [-1, 1]) { box(0.18, 0.3, L, TRAIN_M.body, sx * (W2 - 0.09), top + 0.15, 0, inner); box(0.24, 0.06, L + 0.06, TRAIN_M.brass, sx * (W2 - 0.09), top + 0.32, 0, inner); }
   for (const sz of [-1, 1]) { box(CAR.width, 0.3, 0.18, TRAIN_M.body, 0, top + 0.15, sz * (L2 - 0.09), inner); box(CAR.width + 0.06, 0.06, 0.24, TRAIN_M.brass, 0, top + 0.32, sz * (L2 - 0.09), inner); }
   // đinh tán trên thành toa
   const rivetG = new THREE.SphereGeometry(0.035, 6, 4);
-  for (const sx of [-1, 1]) for (let i = -4; i <= 4; i++) { const r = new THREE.Mesh(rivetG, TRAIN_M.brass); r.position.set(sx * (W2 + 0.005), top + 0.15, i * 0.5); inner.add(r); }
+  const nr = Math.floor((L2 - 0.2) / 0.5);
+  for (const sx of [-1, 1]) for (let i = -nr; i <= nr; i++) { const r = new THREE.Mesh(rivetG, TRAIN_M.brass); r.position.set(sx * (W2 + 0.005), top + 0.15, i * 0.5); inner.add(r); }
   // khớp nối
   for (const sz of [-1, 1]) { box(0.5, 0.2, 0.45, TRAIN_M.steel, 0, top - 0.45, sz * (L2 + 0.18), inner); }
   // cột đèn lồng 4 góc + quầng sáng
@@ -1139,12 +1147,21 @@ function makeCar(z, idx) {
     box(0.26, 0.05, 0.26, TRAIN_M.brass, px, top + 1.13, pz, inner);
     const gl = glowSprite(0.9, 0.55); gl.position.set(px, top + 1.0, pz); inner.add(gl); lamps.push(gl);
   }
-  const slots = [];
-  for (const sz of CAR.slotZ) for (const sx of CAR.slotX) {
-    const tile = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.14), TRAIN_M.slot.clone()); tile.rotation.x = -Math.PI / 2; tile.position.set(sx, CAR.bedTop + 0.006, sz); tile.renderOrder = -3; inner.add(tile);
-    slots.push({ x: sx, z: sz, car: idx, hero: null, tile });
-  }
-  const car = { grp, inner, z, idx, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels, slots, prevAxS: [0, 0], arcT: -1, flash: 0, lamps };
+  return { grp: inner, wheels, lamps };
+}
+const ROW = 1.32;                                   // khoảng cách hàng ô
+const heroCarLen = n => (n - 1) * ROW + 1.96;       // 3 hàng = 4.6 (như cũ), 4 = 5.92, 5 = 7.24
+const rowZ = (r, n) => (r - (n - 1) / 2) * ROW;
+function makeSlot(car, idx, sx, r, n) {
+  const tile = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.14), TRAIN_M.slot.clone()); tile.rotation.x = -Math.PI / 2; tile.position.set(sx, CAR.bedTop + 0.006, rowZ(r, n)); tile.renderOrder = -3; car.inner.add(tile);
+  return { x: sx, z: rowZ(r, n), row: r, car: idx, hero: null, tile };
+}
+function makeCar(z, idx) {
+  const grp = new THREE.Group(); world.add(grp);
+  const inner = new THREE.Group(); grp.add(inner);
+  const b = buildHeroBody(CAR.length); inner.add(b.grp);
+  const car = { grp, inner, body: b.grp, z, idx, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels: b.wheels, slots: [], prevAxS: [0, 0], arcT: -1, flash: 0, lamps: b.lamps, rows: 3, lvl: 1, len: CAR.length };
+  for (let r = 0; r < 3; r++) for (const sx of CAR.slotX) car.slots.push(makeSlot(car, idx, sx, r, 3));
   cars.push(car); return car;
 }
 CAR_Z.forEach((z, i) => makeCar(z, i));
@@ -1301,7 +1318,7 @@ function bestSlotFor(key, free) {
     let sc = rand(0, 0.4);
     if (nb.some(o => o.key === key && o.lvl === 1)) sc += 2;                       // gom để merge
     if (d.cls === 'melee') {
-      if (latched && tc.kind === 'hero' && s.car === tc.idx && s.z > 1) sc += 4;    // tuyến đầu chỉ khi đang có quái bám đuôi
+      if (latched && tc.kind === 'hero' && s.row === tc.rows - 1 && s.car === tc.idx) sc += 4;    // tuyến đầu chỉ khi đang có quái bám đuôi
       if (outer) sc += 3 + (Math.sign(s.x) === Math.sign(sideL) ? 1 : 0);
     } else if (key === 'support') { sc += center ? 1 : 0; sc += nb.filter(o => o.def.cls === 'range').length * 1.2; if (outer) sc -= 1; }
     else if (key === 'warden') { sc += nb.filter(o => o.def.cls === 'melee').length * 1.5; }
@@ -1426,13 +1443,17 @@ function updateProjectiles(dt) {
     const col = p.kind === 'orb' ? [1, 0.55, 0.15] : p.kind === 'bolt' || p.kind === 'spear' ? [0.4, 0.95, 1] : [1, 0.95, 0.6];
     fxA.emit(x, y, z, { color: col, speed: 0.3, life: p.kind === 'arrow' ? 0.12 : 0.3, size: p.kind === 'orb' ? 0.45 : 0.18, grav: 0 });
     if (k >= 1) {
-      scene.remove(p.mesh); projPool[p.kind].push(p.mesh); projectiles.splice(i, 1);
+      scene.remove(p.mesh); p.mesh.scale.setScalar(1); projPool[p.kind].push(p.mesh); projectiles.splice(i, 1);
       if (p.aoe) {
         const ice = p.kind === 'spear';
         let hit = 0; for (const e of hitList()) if (e.state !== 'dead' && e.state !== 'fall' && Math.hypot(e.x - x, e.z - z) < p.aoe) { damageEnemy(e, p.dmg, { knock: ice ? 0.8 : 1.2, slow: p.slow, slowT: p.slowT, freeze: p.freeze || 0 }); hit++; }
         if (ice) { fxA.burst(x, Math.max(0.2, y), z, 14, { color: [0.6, 0.95, 1], speed: 5, life: 0.4, size: 0.28, grav: 6, shape: 1 }); fxN.burst(x, 0.2, z, 6, { color: [0.85, 0.95, 1], speed: 3, life: 0.6, size: 0.3, grav: 9 }); ringWave(x, 0.06, z, p.aoe, 0x8fe8ff); if (p.freeze > 0.8) addTrauma(0.05); }
         else { fxA.burst(x, y, z, 18, { color: [1, 0.55, 0.15], speed: 5, life: 0.4, size: 0.35, grav: 1 }); ringWave(x, 0.06, z, p.aoe, 0xffa040); }
-        if (!hit && !ice) missText(x, y, z);
+        if (!hit && !ice && !p.mini) missText(x, y, z);
+        if (p.cluster) for (let q = 0; q < 3; q++) {   // đạn chùm: 3 quả nhỏ văng ra quanh điểm nổ
+          const a = q / 3 * Math.PI * 2 + rand(-0.4, 0.4), r = rand(1.8, 2.8), m2 = getProjMesh('orb'); m2.position.set(x, Math.max(0.3, y), z); m2.scale.setScalar(0.6);
+          projectiles.push({ kind: 'orb', mesh: m2, from: new THREE.Vector3(x, Math.max(0.3, y), z), to: new THREE.Vector3(x + Math.cos(a) * r, 0.3, z + Math.sin(a) * r), t: 0, dur: 0.38, dmg: p.dmg * 0.4, h: null, aoe: 1.5, slow: 0, slowT: 0, arc: 1.4, air: false, mini: true });
+        }
       } else {
         let best = null, bd = 0.85; for (const e of hitList()) { if (e.state === 'dead' || e.state === 'fall') continue; const d = Math.hypot(e.x - x, e.z - z, (e.y + 0.6) - y) - (e.isPart ? 1.8 : 0); if (d < bd) { bd = d; best = e; } }
         if (best) damageEnemy(best, p.dmg, { crit: !p.air && Math.random() < 0.12, slow: p.slow, slowT: p.slowT, knock: 0.6 });
@@ -1511,11 +1532,13 @@ const CAM_PRESETS = {
 };
 function applyCamDefaults() { if (!CAMTUNE.manual) Object.assign(CAMTUNE, CAM_PRESETS.portrait); }   // chỉ còn màn dọc
 const camState = { dist: 30, pitch: CAM.pitch, ty: 0, yaw: 0.22, stationK: 0 };
-const camFit = { dist: 30, target: new THREE.Vector3(0, 0.8, 4) };
-const _dir = new THREE.Vector3(), _t3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
+const camFit = { dist: 30, target: new THREE.Vector3(0, 0.8, 4), nearDist: 30, nearTarget: new THREE.Vector3(0, 0.8, 4) };
+const _hT = new THREE.Vector3(), _dir = new THREE.Vector3(), _t3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 // các điểm phải luôn nằm trong khung: cả đoàn tàu + vùng quái đuổi sau đuôi
 const FIT_PTS = [];
+let FIT_DUEL = false;
 function rebuildFit(duel) {
+  FIT_DUEL = !!duel;
   FIT_PTS.length = 0; const zs = [LOCO_Z + 1.6, ...cars.map(c => c.targetZ ?? c.z), REAR_Z];
   for (const z of zs) for (const x of [-CAR.width / 2, CAR.width / 2]) for (const y of [0, 1.8]) FIT_PTS.push(new THREE.Vector3(x, y, z));
   for (const x of [-2.4, 2.4]) FIT_PTS.push(new THREE.Vector3(x, 0, REAR_Z + 3));
@@ -1529,6 +1552,10 @@ function placeCam(cam, target, dist, pitch, yaw) {
 }
 function ndcBounds() { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of FIT_PTS) { _v2.copy(p).project(fitCam); x0 = Math.min(x0, _v2.x); x1 = Math.max(x1, _v2.x); y0 = Math.min(y0, _v2.y); y1 = Math.max(y1, _v2.y); } return { x0, x1, y0, y1 }; }
 function fitCamera() {
+  if (FIT_DUEL) { rebuildFit(false); fitCameraCore(); camFit.nearDist = camFit.dist; camFit.nearTarget.copy(camFit.target); rebuildFit(true); }
+  fitCameraCore(); if (!FIT_DUEL) { camFit.nearDist = camFit.dist; camFit.nearTarget.copy(camFit.target); }
+}
+function fitCameraCore() {
   applyCamDefaults();
   const aspect = W / H; CAM.pitch = CAMTUNE.pitchDeg != null ? THREE.MathUtils.degToRad(CAMTUNE.pitchDeg) : (W < H ? 0.98 : 0.74); CAM.yaw = CAMTUNE.yawDeg != null ? THREE.MathUtils.degToRad(CAMTUNE.yawDeg) : 0.22; CAM.fov = CAMTUNE.fov; fitCam.aspect = aspect; fitCam.fov = CAM.fov; fitCam.updateProjectionMatrix();
   // chừa chỗ cho HUD trên và nút triệu hồi dưới
@@ -1595,11 +1622,13 @@ function updateCamera(dt) {
   G.airK = lerp(G.airK || 0, G.chasmK > 0.3 ? 1 : 0, 1 - Math.exp(-dt * 1.3)); const ak = Ease.inOut(clamp(G.airK, 0, 1));
   camState.yaw = CAM.yaw + (OPT.lockCam ? 0 : sk * FEEL.stationCamYaw + CINE.yaw);
   const pull = CINE.pull * lerp(1, FEEL.stationCamZoom, sk);
-  camState.dist = lerp(camState.dist, camFit.dist * CAMTUNE.zoom * pull, 1 - Math.exp(-dt * (CAMTUNE.live ? 12 : 3)));
+  const holdOn = drag && G.state === 'play'; camState.holdK = lerp(camState.holdK || 0, holdOn ? 1 : 0, 1 - Math.exp(-dt * 10)); const hk = Ease.inOut(clamp(camState.holdK, 0, 1));
+  const fitD = lerp(camFit.dist, camFit.nearDist * FEEL.holdZoom, hk); _hT.copy(camFit.target).lerp(camFit.nearTarget, hk);
+  camState.dist = lerp(camState.dist, fitD * CAMTUNE.zoom * pull, 1 - Math.exp(-dt * (CAMTUNE.live ? 12 : hk > 0.02 ? 9 : 3)));
   camState.pitch = lerp(camState.pitch, CAM.pitch + CINE.pitch + FEEL.stationCamPitch * sk, 1 - Math.exp(-dt * (CAMTUNE.live ? 12 : 2.5)));
   const avgY = trainParts.reduce((a, p) => a + p.y, 0) / trainParts.length;
   camState.ty = lerp(camState.ty, avgY * 0.75, 1 - Math.exp(-dt * 4));
-  camState.tgt = camState.tgt || camFit.target.clone(); camState.tgt.lerp(camFit.target, 1 - Math.exp(-dt * 2.5)); _t3.copy(camState.tgt); _t3.x += CAMTUNE.offX * (1 - sk * 0.6); _t3.y += camState.ty + CAMTUNE.offY + CINE.ty; _t3.z += CAMTUNE.offZ - G.chasmK * 1.0 + CINE.tz;
+  camState.tgt = camState.tgt || camFit.target.clone(); camState.tgt.lerp(_hT, 1 - Math.exp(-dt * (hk > 0.02 ? 9 : 2.5))); _t3.copy(camState.tgt); _t3.x += CAMTUNE.offX * (1 - sk * 0.6); _t3.y += camState.ty + CAMTUNE.offY + CINE.ty; _t3.z += CAMTUNE.offZ - G.chasmK * 1.0 + CINE.tz;
   // dừng ga: tâm camera trượt về nhà ga, rồi lùi về phía camera để ga nằm nửa trên màn hình
   if (sk > 0.001) { const st = nearStation(); if (st) { camState.stX = st.x; camState.stZ = st.z; }
     if (camState.stZ !== undefined) { const f = FEEL.stationFocus * sk; _t3.x = lerp(_t3.x, camState.stX, f); _t3.z = lerp(_t3.z, camState.stZ, f); _t3.y = lerp(_t3.y, 0.6, f);
@@ -1781,7 +1810,7 @@ function knockHero(h) {
     return;
   }
   const car = h.slot.car; const side = h.slot.x === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(h.slot.x);
-  h.knocked = new THREE.Vector3(side * 2.05, 0, clamp(h.slot.z + rand(-0.5, 0.5), -1.95, 1.95));
+  h.knocked = new THREE.Vector3(side * 2.05, 0, clamp(h.slot.z + rand(-0.5, 0.5), -(carLen(cars[h.slot.car]) / 2 - 0.35), carLen(cars[h.slot.car]) / 2 - 0.35));
   h.knockFrom = new THREE.Vector3(h.slot.x, 0, h.slot.z); h.knockT = 0; h.knockLanded = false; h.knockTimer = 0; h.backT = 0; h.knockCar = car; h.jy = 0; h.jvy = 0; h.pending.length = 0;
   h.unit.play('idle', true); h.punch.kick(5);
   showText(_v.copy(h.wp).setY(h.wp.y + 1.4), 'VĂNG!', 'miss'); AU.hop(); AU.hurt();
@@ -1913,7 +1942,7 @@ function updateEnemies(dt, ds) {
       e.alpha = clamp(1 - (e.fleeT - 0.5) / 0.6, 0, 1); if (e.fleeT > 1.1) { removeEnemy(e); continue; }
     } else if (e.state === 'latch') {
       e.z = lerp(e.z, rearZ + (e.kind === 'boss' ? 0.9 : 0.15), 1 - Math.exp(-dt * 6)); e.x = lerp(e.x, e.latchX, 1 - Math.exp(-dt * 5));
-      e.hurtT -= dt; if (e.hurtT <= 0) { e.hurtT = 0.5; hurtTrain(d.dps * 0.5 * latchDmgMul()); if (G.boons.has('thorns')) damageEnemy(e, 7 * (1 + 2 * progress()), { knock: 0 }); }
+      e.hurtT -= dt; if (e.hurtT <= 0) { e.hurtT = 0.5; hurtTrain(d.dps * 0.5 * latchDmgMul()); { const t = tailCar(); if (t.kind === 'spikes' && t.lvl >= 3) { damageEnemy(e, d.dps * 0.5 * (1 + 2 * progress()), { knock: 0.5 }); spawnSlash(e.x, e.y + 0.6, e.z, 0xffd25e, 1.2, 1); } } if (G.boons.has('thorns')) damageEnemy(e, 7 * (1 + 2 * progress()), { knock: 0 }); }
     }
     // đẩy lùi
     if (e.kz > 0.001 && (e.state === 'side' || e.state === 'sidelatch')) { e.x += e.side * e.kz * dt * 9; e.kz *= Math.exp(-dt * 9); if (e.state === 'sidelatch' && Math.abs(e.x) > 3.4) { e.state = 'side'; e.unit.loop('run'); } }
@@ -2432,7 +2461,7 @@ function makeSpecialCar(kind) {
   if (kind === 'hero') { const c = makeCar(0, cars.length); cars.pop(); c.kind = 'hero'; return c; }
   const grp = new THREE.Group(); world.add(grp); const inner = new THREE.Group(); grp.add(inner);
   const wheels = specialBase(SPEC_LEN, inner); const refs = buildSpecial(kind, inner);
-  return { grp, inner, z: 0, idx: 0, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels, slots: [], prevAxS: [0, 0], arcT: -1, flash: 0, lamps: [], kind, len: SPEC_LEN, refs, t: 0, cd: 1.5 };
+  return { grp, inner, z: 0, idx: 0, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels, slots: [], prevAxS: [0, 0], arcT: -1, flash: 0, lamps: [], kind, len: SPEC_LEN, refs, t: 0, cd: 1.5, lvl: 1 };
 }
 function insertCar(kind, at) {
   const c = makeSpecialCar(kind);
@@ -2445,6 +2474,62 @@ function insertCar(kind, at) {
   layoutTrain(false); setupShadowsFor(c.grp);
   return c;
 }
+function setHeroRows(c, n) {
+  const L = heroCarLen(n), old = c.rows;
+  c.inner.remove(c.body); const b = buildHeroBody(L); c.inner.add(b.grp); c.body = b.grp; c.wheels = b.wheels; c.lamps = b.lamps;
+  b.grp.traverse(o => { if (o.isMesh && (o.material === TRAIN_M.glass || o.material === TRAIN_M.lamp)) glow(o); }); setupShadowsFor(b.grp);
+  for (let i = c.slots.length - 1; i >= 0; i--) { const sl = c.slots[i]; if (sl.row < n) continue;   // thu ngắn (chơi lại): bỏ các hàng thừa
+    if (sl.hero) removeHero(sl.hero); c.inner.remove(sl.tile); c.slots.splice(i, 1); }
+  for (const sl of c.slots) { sl.z = rowZ(sl.row, n); sl.tile.position.z = sl.z; }
+  const newSlots = [];
+  for (let r = old; r < n; r++) for (const sx of CAR.slotX) { const sl = makeSlot(c, c.idx, sx, r, n); c.slots.push(sl); newSlots.push(sl); }
+  c.rows = n; c.len = L; c.lvl = n - 2;
+  if (c.shadow) c.shadow.scale.y = (L + 1.4) / (CAR.length + 1.4);
+  layoutTrain(false);
+  return newSlots;
+}
+// ngoại hình theo cấp: cấp 2 viền đồng + cờ đồng, cấp 3 viền vàng + cờ vàng + toả sáng nhẹ
+const FLAG_M = { 2: new THREE.MeshLambertMaterial({ color: 0xc8312a, side: THREE.DoubleSide }), 3: new THREE.MeshLambertMaterial({ color: 0x2f6fd8, side: THREE.DoubleSide, emissive: 0x0a1a40 }) };
+const BADGE_TEX = {}; function badgeTex(l) { return BADGE_TEX[l] || (BADGE_TEX[l] = canvasTex(96, 48, (g) => { g.fillStyle = l >= 3 ? '#ffcf4a' : '#d98a3a'; g.strokeStyle = '#3a1d05'; g.lineWidth = 5;
+  g.beginPath(); g.roundRect(4, 4, 88, 40, 14); g.fill(); g.stroke(); g.fillStyle = '#3a1d05'; g.font = '900 28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Lv' + l, 48, 26); }, { nearest: false, repeat: false })); }
+function applyCarLevel(c) {
+  if (c.deco) { c.inner.remove(c.deco); c.deco = null; }
+  const lv = c.lvl || 1; if (!c.badge) { c.badge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); c.badge.renderOrder = 13; c.badge.scale.set(0.9, 0.45, 1); c.grp.add(c.badge); }
+  c.badge.visible = false; if (lv < 2) return;
+  c.badge.material.map = badgeTex(lv); c.badge.material.needsUpdate = true;
+  const L = carLen(c), xw = c.kind === 'hero' ? CAR.width / 2 - 0.09 : 1.82, top = CAR.bedTop, d = new THREE.Group(); c.inner.add(d); c.deco = d;
+  const mat = lv >= 3 ? SPEC_M.gold : TRAIN_M.brass;
+  for (const sx of [-1, 1]) { box(0.3, 0.08, L + 0.1, mat, sx * xw, top + 0.38, 0, d); box(0.08, 0.2, L * 0.9, mat, sx * (xw + 0.12), top - 0.05, 0, d); }
+  const pz = L / 2 - 0.25, px = -xw;   // cột cờ ở góc đuôi bên trái
+  cyl(0.04, 1.6, TRAIN_M.dark, px, top + 0.9, pz, d, 6); cyl(0.07, 0.07, mat, px, top + 1.72, pz, d, 8);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.42), FLAG_M[Math.min(3, lv)]); flag.position.set(px, top + 1.45, pz + 0.37); flag.rotation.y = Math.PI / 2; d.add(flag); c.flag = flag;
+  if (lv >= 3) { const gl = glowSprite(L * 0.9, 0.28); gl.material.color.set(0xffd25e); gl.position.set(0, top + 0.3, 0); d.add(gl); c.aura = gl; } else c.aura = null;
+  c.badge.position.set(-xw - 0.3, top + 1.9, -L / 2 + 0.3);
+  setupShadowsFor(d);
+}
+function updateCarDeco(dt) {
+  for (const c of cars) {
+    if (c.flag) c.flag.rotation.x = Math.sin(G.t * 6 + c.idx) * 0.12;
+    if (c.aura) c.aura.material.opacity = 0.2 + Math.sin(G.t * 3) * 0.08;
+    if (c.badge) { c.badgeT = Math.max(0, (c.badgeT || 0) - dt); c.badge.visible = (c.lvl || 1) >= 2 && (G.state !== 'play' || c.badgeT > 0); }
+  }
+}
+const UPG_DESC = {
+  cannon: { 2: 'Mỗi loạt bắn 2 phát', 3: 'Đạn chùm: nổ thêm 3 quả nhỏ quanh điểm rơi' },
+  vault:  { 2: '+50% vàng mỗi giây', 3: '+100% vàng mỗi giây' },
+  medic:  { 2: '+50% hồi máu tàu', 3: '+100% hồi máu, hồi 1 giáp cho hero cận chiến mỗi 3s' },
+  spikes: { 2: 'Gai đâm mạnh hơn 50%', 3: 'Gai mạnh gấp đôi, quái bám vào bị phản đòn' },
+};
+const carLvlMul = c => 1 + FEEL.carLvlMul * ((c.lvl || 1) - 1);
+function upgradeCar(c) {
+  if (c.kind === 'hero') { const ns = setHeroRows(c, c.rows + 1); for (const sl of ns) flashSlot(sl, 0xffd25e); }
+  else c.lvl = (c.lvl || 1) + 1;
+  applyCarLevel(c); c.badgeT = 3;
+  c.grp.scale.setScalar(1); tween(0.45, k => c.grp.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.12), Ease.outCubic);
+  setTimeout(() => { const p = c.inner.localToWorld(_v.set(0, 1.4, 0)); fxA.burst(p.x, p.y, p.z, 40, { color: [1, 0.85, 0.35], speed: 6, life: 0.6, size: 0.28, grav: 3, shape: 1 }); ringWave(p.x, 0.1, p.z, carLen(c) * 0.8, 0xffd25e); }, 150);
+  AU.merge(4); addTrauma(0.25); hitStop(70);
+  const t = CAR_TYPES[c.kind]; banner(c.kind === 'hero' ? `Nối dài toa hero · ${c.rows * 3} ô` : `${t.name} lên Lv${c.lvl}`, 'good', c.kind === 'hero' ? 'Hàng ô mới ở đuôi toa' : UPG_DESC[c.kind][c.lvl], 2);
+}
 function setupShadowsFor(root) {
   if (!FEEL.realShadows) return;
   root.traverse(o => { if (!o.isMesh) return; const m = o.material; if (!m || m.transparent || m.blending === THREE.AdditiveBlending || m.isMeshBasicMaterial) return; o.castShadow = true; if (m.isMeshLambertMaterial) o.receiveShadow = true; });
@@ -2452,6 +2537,7 @@ function setupShadowsFor(root) {
 function resetConsist() {
   // gỡ mọi toa nhận ở ga (dù chèn ở vị trí nào), giữ lại 2 toa hero gốc theo đúng thứ tự
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.base) continue; world.remove(c.grp, c.shadow); cars.splice(i, 1); }
+  for (const c of cars) if (c.rows !== 3) { setHeroRows(c, 3); applyCarLevel(c); }
   layoutTrain(true);
 }
 /* ---------- hoạt động của từng toa ---------- */
@@ -2480,7 +2566,7 @@ function updateAutoMerge(dt) {
   doMerge(a, b, true);
 }
 function updateSpecialCars(dt) {
-  updateAutoMerge(dt);
+  updateAutoMerge(dt); updateCarDeco(dt);
   if (dt <= 0) return;
   for (const c of cars) {
     if (c.kind === 'hero') continue;
@@ -2492,26 +2578,29 @@ function updateSpecialCars(dt) {
         const pr = (e.state === 'charge' || e.state === 'ambush' ? 50 : 0) + (e.isPart ? 40 : 0) + (e.state === 'latch' || e.state === 'sidelatch' ? 30 : 0) - d; if (pr > best) { best = pr; tgt = e; } }
       if (tgt) { const wp = c.inner.localToWorld(_v.set(0, CAR.bedTop + 0.5, 0)); const want = Math.atan2(-(tgt.x - wp.x), -(tgt.z - wp.z)); r.turret.rotation.y = lerpAngle(r.turret.rotation.y, want, 1 - Math.exp(-dt * 6)); }
       r.barrel.position.z = lerp(r.barrel.position.z, 0, 1 - Math.exp(-dt * 8));
-      if (tgt && c.cd <= 0 && G.state === 'play') {
-        c.cd = FEEL.cannonCd; const from = r.muzzle.getWorldPosition(new THREE.Vector3());
+      const extra = c.extraT > 0 && (c.extraT -= dt) <= 0;   // cấp 2+: phát thứ 2 trong loạt
+      if (tgt && (c.cd <= 0 || extra) && G.state === 'play') {
+        if (!extra) { c.cd = FEEL.cannonCd; if (c.lvl >= 2) c.extraT = 0.25; } const from = r.muzzle.getWorldPosition(new THREE.Vector3());
         const eta = Math.max(0.5, Math.hypot(tgt.x - from.x, tgt.z - from.z) / 16);
         const lead = (tgt.state === 'charge' || tgt.state === 'ambush') ? G.speed * eta : tgt.state === 'run' ? -spdOf(tgt) * eta : 0;
         const aim = new THREE.Vector3(tgt.x, (tgt.y || 0) + 0.4, tgt.z + lead);
         const mesh = getProjMesh('orb'); mesh.position.copy(from);
-        projectiles.push({ kind: 'orb', mesh, from, to: aim, t: 0, dur: eta, dmg: FEEL.cannonDmg * (1 + 2 * progress()), h: null, aoe: 2.3, slow: 0, slowT: 0, arc: 2.2, air: false });
+        projectiles.push({ kind: 'orb', mesh, from, to: aim, t: 0, dur: eta, dmg: FEEL.cannonDmg * (1 + 2 * progress()), h: null, aoe: 2.3, slow: 0, slowT: 0, arc: 2.2, air: false, cluster: c.lvl >= 3 });
         r.barrel.position.z = 0.35; fxA.burst(from.x, from.y, from.z, 14, { color: [1, 0.7, 0.3], speed: 4, life: 0.25, size: 0.3, grav: 0, shape: 1 });
         fxN.burst(from.x, from.y, from.z, 6, { color: [0.9, 0.88, 0.85], speed: 1.5, life: 0.9, size: 0.6, grav: -1, grow: 2, alpha: 0.6, world: true }); AU.slam(); addTrauma(0.06);
       }
     } else if (c.kind === 'vault') {
-      c.acc = (c.acc || 0) + dt * FEEL.vaultGold * vaultGoldMul();
+      c.acc = (c.acc || 0) + dt * FEEL.vaultGold * vaultGoldMul() * carLvlMul(c);
       if (c.acc >= 3 && G.state === 'play') { const n = Math.floor(c.acc); c.acc -= n; G.gold += n; updateHUD(true); const p = c.inner.localToWorld(_v.set(0, CAR.bedTop + 0.8, 0)); flyIcons(p, 'gold', 1); }
       if (Math.random() < 0.2) { const p = c.inner.localToWorld(_v.set(rand(-1, 1), CAR.bedTop + 0.3, rand(-1, 1))); fxA.emit(p.x, p.y, p.z, { color: [1, 0.85, 0.3], speed: 0.6, dir: [0, 1, 0], life: 0.7, size: 0.1, grav: -0.5, shape: 1 }); }
     } else if (c.kind === 'medic') {
-      if (G.state === 'play' && G.hp < G.hpMax) { G.hp = Math.min(G.hpMax, G.hp + FEEL.medicHeal * dt); if (Math.random() < 0.15) updateHUD();
+      if (G.state === 'play' && G.hp < G.hpMax) { G.hp = Math.min(G.hpMax, G.hp + FEEL.medicHeal * carLvlMul(c) * dt); if (Math.random() < 0.15) updateHUD();
         if (Math.random() < 0.25) { const p = c.inner.localToWorld(_v.set(rand(-1, 1), CAR.bedTop + 1.4, rand(-0.6, 0.6))); fxA.emit(p.x, p.y, p.z, { color: [0.45, 1, 0.6], speed: 0.8, dir: [0, 1, 0], life: 0.9, size: 0.2, grav: -0.6, shape: 1 }); } }
+      if (c.lvl >= 3 && G.state === 'play' && (c.armT = (c.armT || 0) + dt) >= FEEL.medicArmorCd) { c.armT = 0;   // cấp 3: hồi giáp
+        const h = heroes.find(h => h.alive && !h.knocked && h.armor < armorMax(h)); if (h) { h.armor++; h.armorShow = 1.5; fxA.burst(h.wp.x, h.wp.y + 1, h.wp.z, 8, { color: [0.45, 1, 0.6], speed: 2, life: 0.5, size: 0.18, grav: -1, shape: 1 }); } }
       r.glow.material.opacity = 0.4 + Math.sin(c.t * 4) * 0.2;
     } else if (c.kind === 'spikes' && c === tailCar()) {
-      for (const e of enemies) if (e.state === 'latch') { e.spikeT = (e.spikeT || 0) - dt; if (e.spikeT <= 0) { e.spikeT = 0.5; damageEnemy(e, FEEL.spikeDps * 0.5 * (1 + 2 * progress()), { knock: 0.3 }); } }
+      for (const e of enemies) if (e.state === 'latch') { e.spikeT = (e.spikeT || 0) - dt; if (e.spikeT <= 0) { e.spikeT = 0.5; damageEnemy(e, FEEL.spikeDps * 0.5 * carLvlMul(c) * (1 + 2 * progress()), { knock: 0.3 }); } }
     }
   }
 }
@@ -2521,15 +2610,35 @@ let carOffer = [], placeKind = null;
 function openCarPick() {
   for (const h of heroes) h.armor = armorMax(h);
   G.state = 'boon'; placeKind = null;
-  const pool = Object.keys(CAR_TYPES); carOffer = [];
+  const pool = Object.keys(CAR_TYPES).filter(k => k === 'hero' || !cars.some(c => c.kind === k && c.lvl >= FEEL.carMaxLvl)); carOffer = [];
   while (carOffer.length < 3 && pool.length) carOffer.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
-  $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Chọn 1 toa nối vào đoàn tàu';
-  $('boonList').innerHTML = carOffer.map((k, i) => { const t = CAR_TYPES[k]; return `<button class="boon car" data-i="${i}" style="animation-delay:${i * 0.08}s"><img src="${boonIcon(t.icon)}" alt=""><span><b>${t.name}</b><small>${t.desc}</small></span><i>${i + 1}</i></button>`; }).join('');
+  $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Toa mới hoặc nâng cấp toa đã có';
+  $('boonList').innerHTML = carOffer.map((k, i) => { const t = carOfferInfo(k); return `<button class="boon car${t.up ? ' up' : ''}" data-i="${i}" style="animation-delay:${i * 0.08}s"><img src="${boonIcon(t.icon)}" alt=""><span><b>${t.name}</b><small>${t.desc}</small></span><i>${i + 1}</i></button>`; }).join('');
   $('boonList').querySelectorAll('.boon').forEach(el => el.addEventListener('click', () => pickCar(+el.dataset.i)));
   setTimeout(() => { if (G.state === 'boon' && !placeKind) { $('boonScreen').classList.add('on'); AU.merge(2); } }, 900);
 }
+function carOfferInfo(k) {
+  const t = CAR_TYPES[k];
+  if (k === 'hero') return cars.some(c => c.kind === 'hero' && c.rows < FEEL.heroRowsMax) ? { up: true, icon: t.icon, name: '⬆ Nối dài toa hero', desc: 'Thêm 1 hàng (3 ô) vào toa hero bạn chọn · tối đa 15 ô' } : t;
+  const c = cars.find(c => c.kind === k); if (!c) return t;
+  return { up: true, icon: t.icon, name: `⬆ ${t.name} Lv${c.lvl + 1}`, desc: UPG_DESC[k][c.lvl + 1] };
+}
+function afterCarStep() { setTimeout(() => { if (G.state === 'place' || G.state === 'boon') { G.state = 'boon'; $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Chọn 1 nâng cấp cho chuyến tàu'; openBoonPick(); } }, 1100); }
 function pickCar(i) {
   const k = carOffer[i]; if (!k || G.state !== 'boon' || placeKind) return;
+  const info = carOfferInfo(k);
+  if (info.up) {
+    $('boonScreen').classList.remove('on'); AU.click();
+    if (k === 'hero') {   // chạm toa hero muốn nối dài
+      const list = cars.filter(c => c.kind === 'hero' && c.rows < FEEL.heroRowsMax);
+      if (list.length === 1) { upgradeCar(list[0]); afterCarStep(); return; }
+      placeKind = 'up'; G.state = 'place'; const box2 = $('gapBtns'); box2.innerHTML = '';
+      for (const c of list) { const b = document.createElement('button'); b.className = 'gapBtn up pressable'; b.textContent = '⬆'; b.dataset.car = c.idx;
+        b.addEventListener('click', () => { if (placeKind !== 'up') return; placeKind = null; box2.classList.remove('on'); box2.innerHTML = ''; upgradeCar(cars[+b.dataset.car]); afterCarStep(); }); box2.appendChild(b); }
+      box2.classList.add('on'); banner('CHỌN TOA HERO ĐỂ NỐI DÀI', 'relax', 'Chạm ⬆ trên toa · hàng mới mọc ở đuôi toa', 2.6);
+    } else { G.state = 'place'; upgradeCar(cars.find(c => c.kind === k)); afterCarStep(); }
+    return;
+  }
   placeKind = k; $('boonScreen').classList.remove('on'); AU.click();
   G.state = 'place'; buildGapButtons();
   banner('CHỌN CHỖ NỐI TOA', 'relax', 'Chạm ＋ giữa các toa · toa cuối là nơi quái bám vào', 2.6);
@@ -2543,7 +2652,7 @@ function buildGapButtons() {
 function gapZ(i) { if (i === 0) return (LOCO_Z + 2.2 + cars[0].z - carLen(cars[0]) / 2) / 2; if (i >= cars.length) return REAR_Z + 0.9; return (cars[i - 1].z + carLen(cars[i - 1]) / 2 + cars[i].z - carLen(cars[i]) / 2) / 2; }
 function updateGapButtons() {
   if (G.state !== 'place') return;
-  $('gapBtns').querySelectorAll('.gapBtn').forEach(b => { const i = +b.dataset.i; const p = toScreen(_v.set(0, 1.9, gapZ(i))); b.style.left = p.x + 'px'; b.style.top = p.y + 'px'; });
+  $('gapBtns').querySelectorAll('.gapBtn').forEach(b => { const i = +b.dataset.i; const p = b.dataset.car !== undefined ? toScreen(_v.set(0, 1.9, cars[+b.dataset.car].z)) : toScreen(_v.set(0, 1.9, gapZ(i))); b.style.left = p.x + 'px'; b.style.top = p.y + 'px'; });
 }
 function placeCar(i) {
   if (G.state !== 'place' || !placeKind) return;
@@ -2551,8 +2660,8 @@ function placeCar(i) {
   const c = insertCar(placeKind, i); AU.merge(3); addTrauma(0.2);
   const t = CAR_TYPES[placeKind]; banner('Nối: ' + t.name, 'good', i === cars.length - 1 ? 'Toa cuối — quái sẽ bám vào toa này' : t.desc, 1.8);
   setTimeout(() => { const p = c.inner.localToWorld(_v.set(0, 1.4, 0)); fxA.burst(p.x, p.y, p.z, 30, { color: [1, 0.9, 0.5], speed: 5, life: 0.5, size: 0.25, grav: 2, shape: 1 }); ringWave(p.x, 0.1, p.z, 3, 0xffd25e); }, 300);
-  placeKind = null;
-  setTimeout(() => { if (G.state === 'place') { G.state = 'boon'; $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Chọn 1 nâng cấp cho chuyến tàu'; openBoonPick(); } }, 1000);
+  placeKind = null; applyCarLevel(c);
+  afterCarStep();
 }
 /* =====================================================================
    BUFF THEO VỊ TRÍ Ô
@@ -2567,7 +2676,7 @@ function buffsAt(key, slot, self) {
   const nbs = slotNeighbors(slot).map(o => o.hero).filter(o => o && o !== self && o.alive && !o.knocked && !o.drag);
   const same = Math.min(2, nbs.filter(o => o.key === key).length);
   const sup = nbs.some(o => o.key === 'support');
-  const tc = tailCar(); const front = HERO_TYPES[key].cls === 'melee' && tc.kind === 'hero' && slot.car === tc.idx && slot.z > 1;
+  const tc = tailCar(); const front = HERO_TYPES[key].cls === 'melee' && tc.kind === 'hero' && slot.car === tc.idx && slot.row === tc.rows - 1;
   return { spd: 1 + FEEL.adjSpeed * same, dmg: sup ? 1 + FEEL.supportDmg : 1, front, same, sup, nbs };
 }
 function updateBuffs(dt) {
