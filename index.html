@@ -283,7 +283,8 @@ const FEEL = {
   snapSlots: 1.3,           // vùng bắt ô = x lần kích thước ô
   // --- Nâng cấp toa (chọn lại toa đã có ở ga) ---
   carMaxLvl: 3,             // toa đặc biệt tối đa cấp 3; toa hero tối đa 5 hàng (15 ô)
-  heroRowsMax: 5,
+  heroRowsStart: 2,        // mỗi toa hero bắt đầu 2 hàng (6 ô) => 2 toa = 12 ô
+  heroRowsMax: 3,          // nối dài tối đa 3 hàng/toa => trần 18 ô (18 hero cùng lúc)
   carLvlMul: 0.5,           // mỗi cấp +x chỉ số chính (vàng, hồi máu, gai)
   medicArmorCd: 3,          // toa y tế cấp 3: hồi 1 giáp cho hero cận chiến mỗi x giây
   holdZoom: 0.88,           // cầm hero lúc đánh tàu địch: zoom về khung tàu mình, nhân thêm x (<1 = gần hơn)
@@ -1156,15 +1157,15 @@ function makeSlot(car, idx, sx, r, n) {
   const tile = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.14), TRAIN_M.slot.clone()); tile.rotation.x = -Math.PI / 2; tile.position.set(sx, CAR.bedTop + 0.006, rowZ(r, n)); tile.renderOrder = -3; car.inner.add(tile);
   return { x: sx, z: rowZ(r, n), row: r, car: idx, hero: null, tile };
 }
-function makeCar(z, idx) {
+function makeCar(z, idx, rows = 3) {
   const grp = new THREE.Group(); world.add(grp);
   const inner = new THREE.Group(); grp.add(inner);
-  const b = buildHeroBody(CAR.length); inner.add(b.grp);
-  const car = { grp, inner, body: b.grp, z, idx, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels: b.wheels, slots: [], prevAxS: [0, 0], arcT: -1, flash: 0, lamps: b.lamps, rows: 3, lvl: 1, len: CAR.length };
-  for (let r = 0; r < 3; r++) for (const sx of CAR.slotX) car.slots.push(makeSlot(car, idx, sx, r, 3));
+  const b = buildHeroBody(heroCarLen(rows)); inner.add(b.grp);
+  const car = { grp, inner, body: b.grp, z, idx, y: 0, vy: 0, roll: 0, vroll: 0, pitch: 0, vpitch: 0, wheels: b.wheels, slots: [], prevAxS: [0, 0], arcT: -1, flash: 0, lamps: b.lamps, rows, lvl: 1, len: heroCarLen(rows) };
+  for (let r = 0; r < rows; r++) for (const sx of CAR.slotX) car.slots.push(makeSlot(car, idx, sx, r, rows));
   cars.push(car); return car;
 }
-CAR_Z.forEach((z, i) => makeCar(z, i));
+CAR_Z.forEach((z, i) => makeCar(z, i, FEEL.heroRowsStart));
 const allSlots = cars.flatMap(c => c.slots);
 // ---- đầu máy hơi nước ----
 const loco = (() => {
@@ -1248,7 +1249,7 @@ const loco = (() => {
 const trainParts = [loco, ...cars];
 world.traverse(o => { if (o.isMesh && (o.material === TRAIN_M.glass || o.material === TRAIN_M.lamp)) glow(o); });
 // bóng mờ dưới tàu
-for (const p of trainParts) { const sh = new THREE.Mesh(p === loco ? new THREE.PlaneGeometry(3.6, 5.2) : new THREE.PlaneGeometry(5.6, 6.0), M.shadow); sh.renderOrder = -4; sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; world.add(sh); p.shadow = sh; }
+for (const p of trainParts) { const sh = new THREE.Mesh(p === loco ? new THREE.PlaneGeometry(3.6, 5.2) : new THREE.PlaneGeometry(5.6, 6.0), M.shadow); sh.renderOrder = -4; sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03; world.add(sh); p.shadow = sh; if (p !== loco) sh.scale.y = ((p.len || CAR.length) + 1.4) / (CAR.length + 1.4); }
 
 /* =====================================================================
    Trạng thái game
@@ -2384,7 +2385,7 @@ const CAR_TYPES = {
   vault:  { name: 'Toa kho vàng', icon: '406', desc: `+${FEEL.vaultGold} vàng/s. Là toa cuối: x2 vàng nhưng quái kéo đến dày hơn` },
   medic:  { name: 'Toa y tế', icon: '202', desc: `Hồi ${FEEL.medicHeal} máu tàu mỗi giây` },
   spikes: { name: 'Toa giáp gai', icon: '206', desc: 'Là toa cuối: quái bám gây ít sát thương hơn 50% và bị gai đâm liên tục' },
-  hero:   { name: 'Toa hero', icon: '412', desc: 'Thêm 9 ô 3×3 để đặt hero' },
+  hero:   { name: 'Toa hero', icon: '412', desc: 'Nối dài toa hero thêm 1 hàng (3 ô)' },
 };
 const carLen = c => c.len || CAR.length;
 const tailCar = () => cars[cars.length - 1];
@@ -2392,6 +2393,7 @@ const heroCarIdx = () => { const ids = cars.filter(c => c.kind === 'hero').map(c
 /* ---------- xếp lại đoàn tàu (vị trí z, chỉ số toa, danh sách ô, khung camera) ---------- */
 const BASE_CAR_COUNT = cars.length;
 for (const c of cars) { c.kind = 'hero'; c.base = true; }
+layoutTrain(true);   // toa hero bắt đầu ngắn hơn => xếp lại ngay từ đầu
 function layoutTrain(instant) {
   let rear = CAR_Z[0] - CAR.length / 2 - CAR_GAP;
   cars.forEach((c, i) => { c.idx = i; for (const s of c.slots) s.car = i; const L = carLen(c); c.targetZ = rear + CAR_GAP + L / 2; rear = c.targetZ + L / 2; if (instant) c.z = c.targetZ; });
@@ -2483,7 +2485,7 @@ function setHeroRows(c, n) {
   for (const sl of c.slots) { sl.z = rowZ(sl.row, n); sl.tile.position.z = sl.z; }
   const newSlots = [];
   for (let r = old; r < n; r++) for (const sx of CAR.slotX) { const sl = makeSlot(c, c.idx, sx, r, n); c.slots.push(sl); newSlots.push(sl); }
-  c.rows = n; c.len = L; c.lvl = n - 2;
+  c.rows = n; c.len = L; c.lvl = n - FEEL.heroRowsStart + 1;
   if (c.shadow) c.shadow.scale.y = (L + 1.4) / (CAR.length + 1.4);
   layoutTrain(false);
   return newSlots;
@@ -2537,7 +2539,7 @@ function setupShadowsFor(root) {
 function resetConsist() {
   // gỡ mọi toa nhận ở ga (dù chèn ở vị trí nào), giữ lại 2 toa hero gốc theo đúng thứ tự
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.base) continue; world.remove(c.grp, c.shadow); cars.splice(i, 1); }
-  for (const c of cars) if (c.rows !== 3) { setHeroRows(c, 3); applyCarLevel(c); }
+  for (const c of cars) if (c.rows !== FEEL.heroRowsStart) { setHeroRows(c, FEEL.heroRowsStart); applyCarLevel(c); }
   layoutTrain(true);
 }
 /* ---------- hoạt động của từng toa ---------- */
@@ -2610,8 +2612,9 @@ let carOffer = [], placeKind = null;
 function openCarPick() {
   for (const h of heroes) h.armor = armorMax(h);
   G.state = 'boon'; placeKind = null;
-  const pool = Object.keys(CAR_TYPES).filter(k => k === 'hero' || !cars.some(c => c.kind === k && c.lvl >= FEEL.carMaxLvl)); carOffer = [];
+  const pool = Object.keys(CAR_TYPES).filter(k => k === 'hero' ? cars.some(c => c.kind === 'hero' && c.rows < FEEL.heroRowsMax) : !cars.some(c => c.kind === k && c.lvl >= FEEL.carMaxLvl)); carOffer = [];
   while (carOffer.length < 3 && pool.length) carOffer.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
+  if (!carOffer.length) { $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Đoàn tàu đã nâng cấp tối đa · chọn 1 nâng cấp'; setTimeout(() => { if (G.state === 'boon') openBoonPick(); }, 900); return; }   // mọi toa đã max
   $('boonTitle').textContent = 'GA NHỎ'; $('boonSub').textContent = 'Toa mới hoặc nâng cấp toa đã có';
   $('boonList').innerHTML = carOffer.map((k, i) => { const t = carOfferInfo(k); return `<button class="boon car${t.up ? ' up' : ''}" data-i="${i}" style="animation-delay:${i * 0.08}s"><img src="${boonIcon(t.icon)}" alt=""><span><b>${t.name}</b><small>${t.desc}</small></span><i>${i + 1}</i></button>`; }).join('');
   $('boonList').querySelectorAll('.boon').forEach(el => el.addEventListener('click', () => pickCar(+el.dataset.i)));
@@ -2619,7 +2622,7 @@ function openCarPick() {
 }
 function carOfferInfo(k) {
   const t = CAR_TYPES[k];
-  if (k === 'hero') return cars.some(c => c.kind === 'hero' && c.rows < FEEL.heroRowsMax) ? { up: true, icon: t.icon, name: '⬆ Nối dài toa hero', desc: 'Thêm 1 hàng (3 ô) vào toa hero bạn chọn · tối đa 15 ô' } : t;
+  if (k === 'hero') return cars.some(c => c.kind === 'hero' && c.rows < FEEL.heroRowsMax) ? { up: true, icon: t.icon, name: '⬆ Nối dài toa hero', desc: `Thêm 1 hàng (3 ô) vào toa hero bạn chọn · tối đa ${FEEL.heroRowsMax * 3} ô/toa` } : t;
   const c = cars.find(c => c.kind === k); if (!c) return t;
   return { up: true, icon: t.icon, name: `⬆ ${t.name} Lv${c.lvl + 1}`, desc: UPG_DESC[k][c.lvl + 1] };
 }
