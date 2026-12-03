@@ -2227,7 +2227,7 @@ const tailCar = () => cars[cars.length - 1];
 const heroCarIdx = () => { const ids = cars.filter(c => c.kind === 'hero').map(c => c.idx); return pick(ids); };
 /* ---------- xếp lại đoàn tàu (vị trí z, chỉ số toa, danh sách ô, khung camera) ---------- */
 const BASE_CAR_COUNT = cars.length;
-for (const c of cars) c.kind = 'hero';
+for (const c of cars) { c.kind = 'hero'; c.base = true; }
 function layoutTrain(instant) {
   let rear = CAR_Z[0] - CAR.length / 2 - CAR_GAP;
   cars.forEach((c, i) => { c.idx = i; for (const s of c.slots) s.car = i; const L = carLen(c); c.targetZ = rear + CAR_GAP + L / 2; rear = c.targetZ + L / 2; if (instant) c.z = c.targetZ; });
@@ -2315,7 +2315,8 @@ function setupShadowsFor(root) {
   root.traverse(o => { if (!o.isMesh) return; const m = o.material; if (!m || m.transparent || m.blending === THREE.AdditiveBlending || m.isMeshBasicMaterial) return; o.castShadow = true; if (m.isMeshLambertMaterial) o.receiveShadow = true; });
 }
 function resetConsist() {
-  for (let i = cars.length - 1; i >= BASE_CAR_COUNT; i--) { const c = cars[i]; world.remove(c.grp, c.shadow); cars.splice(i, 1); }
+  // gỡ mọi toa nhận ở ga (dù chèn ở vị trí nào), giữ lại 2 toa hero gốc theo đúng thứ tự
+  for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.base) continue; world.remove(c.grp, c.shadow); cars.splice(i, 1); }
   layoutTrain(true);
 }
 /* ---------- hoạt động của từng toa ---------- */
